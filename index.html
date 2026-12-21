@@ -24,10 +24,20 @@ button:disabled { opacity: .4; cursor: default }
 button.pelan { background: none; color: #ff6b88; height: auto; padding: 4px 8px; font-size: .8rem }
 input { font: inherit; background: #0d0a0c; color: #f1e9eb; border: 1px solid #3a2229; border-radius: 22px; padding: 10px 16px; width: 100% }
 input:focus { outline: none; border-color: #c81e45 }
-#depan { margin: auto; display: grid; gap: 14px; width: min(340px, 90%) }
+#depan { margin: auto; display: grid; gap: 14px; width: min(340px, 90%); padding: 16px 0 }
 #depan input { text-align: center; letter-spacing: .06em }
 .atau { text-align: center; font-size: .85rem; color: #9e8a90 }
 #galat { min-height: 1.2em; text-align: center; font-size: .85rem; color: #ff9db0 }
+
+/* Status & Panduan Izin Mikrofon */
+.izinBox { background: #21161a; border: 1px solid #3a2229; border-radius: 16px; padding: 10px 14px; font-size: .82rem; line-height: 1.45; color: #e9cfd5; display: grid; gap: 6px }
+.izinBox.siap { border-color: #245c49; background: #14221d; color: #b7f0da }
+.izinBox.bahaya { border-color: #8c1d38; background: #291218; color: #ffd4dc }
+.izinAtas { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+.izinJudul { display: inline-flex; align-items: center; gap: 7px; font-weight: 600 }
+.izinBtn { height: auto; padding: 4px 10px; font-size: .75rem; border-radius: 12px; background: #3a2229; color: #fbeef0 }
+.izinTips { font-size: .78rem; color: #d9bfc6 }
+
 #ruang { flex: 1; display: flex; flex-direction: column; min-height: 0 }
 .bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid #3a2229; cursor: pointer }
 .bar > * { transition: opacity .25s ease }
@@ -48,9 +58,10 @@ input:focus { outline: none; border-color: #c81e45 }
 .infoStatus { font-size: .9rem; color: #ff9db0; min-height: 1.3em }
 .durasi { font-variant-numeric: tabular-nums; font-size: 1.05rem; letter-spacing: .08em; color: #e0b98a; min-height: 1.4em }
 .lencana { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: #e9cfd5; background: #261c20; padding: 5px 12px; border-radius: 999px; border: 1px solid #3a2229 }
-.titik { width: 8px; height: 8px; border-radius: 50%; background: #9e8a90; transition: background .2s, transform .08s }
+.titik { width: 8px; height: 8px; border-radius: 50%; background: #9e8a90; transition: background .2s, transform .08s; flex-shrink: 0 }
 .titik.aktif { background: #38d39f }
 .titik.bisu { background: #ff6b88 }
+.titik.tunggu { background: #e0b98a }
 
 /* Kontrol Bawah */
 .kontrol { display: flex; justify-content: center; align-items: center; gap: 18px; padding: 18px 16px 28px; border-top: 1px solid #3a2229; background: #140e11 }
@@ -67,6 +78,14 @@ input:focus { outline: none; border-color: #c81e45 }
   <header><h1>Suara Sorin</h1><p class="sub">Panggilan suara 1-on-1 terenkripsi. Tanpa akun, tanpa rekaman.</p></header>
 
   <section id="depan">
+    <div id="izinBox" class="izinBox" hidden>
+      <div class="izinAtas">
+        <span class="izinJudul"><span class="titik tunggu" id="izinTitik"></span><span id="izinJudul">Memeriksa izin mikrofon…</span></span>
+        <button type="button" class="izinBtn" id="btnCekIzin" hidden>Izinkan</button>
+      </div>
+      <div class="izinTips" id="izinTips" hidden></div>
+    </div>
+
     <input id="namaku" maxlength="20" placeholder="Nama panggilan (opsional)" autocomplete="off">
     <button id="buat">Buat ruang panggilan</button>
     <p class="atau">atau masuk dengan kode</p>
@@ -157,6 +176,79 @@ const formatDurasi = d => {
   const s = String(d % 60).padStart(2, '0');
   return m + ':' + s;
 };
+
+// ---- Deteksi Izin Mikrofon Otomatis (Ramah HP) ----
+function tampilStatusIzin(mode, judul, tips = '', tombolTeks = '') {
+  const box = $('izinBox');
+  box.hidden = false;
+  box.className = 'izinBox' + (mode === 'siap' ? ' siap' : mode === 'bahaya' ? ' bahaya' : '');
+  $('izinTitik').className = 'titik ' + (mode === 'siap' ? 'aktif' : mode === 'bahaya' ? 'bisu' : 'tunggu');
+  $('izinJudul').textContent = judul;
+  $('izinTips').textContent = tips;
+  $('izinTips').hidden = !tips;
+  $('btnCekIzin').textContent = tombolTeks;
+  $('btnCekIzin').hidden = !tombolTeks;
+}
+
+function terapkanStatusIzin(state) {
+  if (state === 'granted') {
+    tampilStatusIzin('siap', 'Mikrofon siap digunakan');
+  } else if (state === 'denied') {
+    tampilStatusIzin(
+      'bahaya',
+      'Izin mikrofon diblokir',
+      'Ketuk ikon pengaturan di kiri alamat situs -> Izin -> aktifkan Mikrofon, lalu muat ulang halaman.',
+      'Muat ulang'
+    );
+  } else {
+    tampilStatusIzin(
+      'tunggu',
+      'Izin mikrofon belum aktif',
+      'Jika muncul peringatan "overlay" di HP, tutup dulu balon chat / tombol mengambang lalu coba lagi.',
+      'Izinkan'
+    );
+  }
+}
+
+async function pantauIzinMikrofon() {
+  if (!window.isSecureContext) {
+    tampilStatusIzin('bahaya', 'Koneksi tidak aman (bukan HTTPS)', 'Buka halaman ini lewat HTTPS agar mikrofon bisa diakses.');
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    tampilStatusIzin('bahaya', 'Browser tidak mendukung mikrofon', 'Gunakan Chrome atau Safari versi terbaru.');
+    return;
+  }
+  if (navigator.permissions && navigator.permissions.query) {
+    try {
+      const status = await navigator.permissions.query({ name: 'microphone' });
+      terapkanStatusIzin(status.state);
+      status.onchange = () => terapkanStatusIzin(status.state);
+      return;
+    } catch {}
+  }
+  terapkanStatusIzin('prompt');
+}
+
+function pesanGalatMic(e) {
+  const nama = (e && e.name) || '';
+  if (nama === 'NotAllowedError' || nama === 'PermissionDeniedError') {
+    tampilStatusIzin(
+      'bahaya',
+      'Akses mikrofon ditolak / terhalang',
+      'Tutup balon chat atau tombol mengambang (overlay), atau aktifkan manual lewat ikon di kiri alamat situs -> Izin -> Mikrofon.',
+      'Muat ulang'
+    );
+    return 'Izin mikrofon diperlukan untuk menelepon.';
+  }
+  if (nama === 'NotFoundError' || nama === 'DevicesNotFoundError') {
+    return 'Mikrofon tidak ditemukan di perangkat ini.';
+  }
+  if (nama === 'NotReadableError' || nama === 'TrackStartError') {
+    return 'Mikrofon sedang digunakan aplikasi lain. Tutup aplikasi tersebut lalu coba lagi.';
+  }
+  return 'Gagal mengakses mikrofon: ' + (e && e.message ? e.message : 'coba lagi.');
+}
 
 async function turunkan(kode) {
   const dasar = await crypto.subtle.importKey('raw', enc.encode(kode), 'PBKDF2', false, ['deriveBits']);
@@ -405,8 +497,9 @@ async function masuk(mentah) {
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
       video: false
     });
+    terapkanStatusIzin('granted');
   } catch (e) {
-    $('galat').textContent = 'Izin mikrofon diperlukan untuk menelepon.';
+    $('galat').textContent = pesanGalatMic(e);
     $('buat').disabled = $('gabung').disabled = false;
     return;
   }
@@ -460,7 +553,22 @@ async function keluar(pesanGalat = '') {
   history.replaceState(null, '', location.pathname);
   $('ruang').hidden = true; tutupQr(); $('depan').hidden = false; $('masukKode').value = '';
   $('galat').textContent = typeof pesanGalat === 'string' ? pesanGalat : '';
+  pantauIzinMikrofon();
 }
+
+$('btnCekIzin').onclick = async () => {
+  if ($('btnCekIzin').textContent === 'Muat ulang') { location.reload(); return; }
+  $('btnCekIzin').disabled = true;
+  $('galat').textContent = '';
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    s.getTracks().forEach(t => t.stop());
+    terapkanStatusIzin('granted');
+  } catch (e) {
+    $('galat').textContent = pesanGalatMic(e);
+  }
+  $('btnCekIzin').disabled = false;
+};
 
 $('buat').onclick = () => masuk(buatKode());
 $('gabung').onclick = () => masuk($('masukKode').value);
@@ -510,7 +618,10 @@ $('salin').onclick = async () => {
 };
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && !$('ruang').hidden) kunciLayar(true);
+  if (document.visibilityState === 'visible') {
+    if (!$('ruang').hidden) kunciLayar(true);
+    else pantauIzinMikrofon();
+  }
 });
 
 let tersimpan = ''; try { tersimpan = localStorage.getItem('namaku') || ''; } catch {}
@@ -519,6 +630,7 @@ if (normal(location.hash)) {
   $('masukKode').value = location.hash.slice(1);
   $('gabung').focus();
 }
+pantauIzinMikrofon();
 </script>
 </body>
 </html>
